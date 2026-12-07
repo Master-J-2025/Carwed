@@ -10,6 +10,16 @@ function usernameToAuthEmail(username) {
   return `${username.toLowerCase()}@users.carwed.invalid`;
 }
 
+function getAuthErrorMessage(error) {
+  const messages = {
+    'Invalid login credentials': 'Usuario o contraseña incorrectos. Verifica los datos e inténtalo de nuevo.',
+    'Email not confirmed': 'La cuenta requiere confirmación. Revisa el ajuste “Confirm email” en Supabase.',
+    'User already registered': 'Ese nombre de usuario ya está registrado.',
+    'Signup is disabled for this project': 'El registro de cuentas está desactivado en Supabase.',
+  };
+  return messages[error.message] ?? error.message;
+}
+
 function formatDate(value) {
   return new Intl.DateTimeFormat('es', {
     day: 'numeric',
@@ -116,12 +126,23 @@ function App() {
     setBusy(true);
     setError('');
     setNotice('');
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: usernameToAuthEmail(normalizedUsername),
-      password,
-    });
-    if (signInError) setError(signInError.message);
-    setBusy(false);
+    try {
+      const { data, error: signInError } = await supabase.auth.signInWithPassword({
+        email: usernameToAuthEmail(normalizedUsername),
+        password,
+      });
+      if (signInError) {
+        setError(getAuthErrorMessage(signInError));
+      } else if (data.session) {
+        setSession(data.session);
+      } else {
+        setError('Supabase no inició una sesión. Comprueba que la cuenta esté confirmada y que “Confirm email” esté desactivado.');
+      }
+    } catch (signInError) {
+      setError(signInError.message || 'No se pudo conectar con Supabase. Inténtalo de nuevo.');
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function signUp(event) {
@@ -141,8 +162,9 @@ function App() {
       options: { data: { username: normalizedUsername } },
     });
     if (signUpError) {
-      setError(signUpError.message);
+      setError(getAuthErrorMessage(signUpError));
     } else if (data.session) {
+      setSession(data.session);
       setNotice('Tu cuenta está lista. Ya puedes leer las cartas.');
     } else {
       setError('Supabase todavía exige confirmar un correo. La persona administradora debe desactivar la confirmación de correo antes de crear cuentas.');
@@ -345,7 +367,7 @@ function App() {
             </p>
             <form onSubmit={authMode === 'login' ? signIn : signUp} className="login-form">
               <label htmlFor="username">Nombre de usuario</label>
-                <input id="username" type="text" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,23}" title="Usa de 3 a 24 letras, números, puntos, guiones o guiones bajos." value={username} onChange={(event) => setUsername(event.target.value)} required />
+                <input id="username" type="text" autoComplete="username" minLength={3} maxLength={24} pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,23}" title="Usa de 3 a 24 letras, números, puntos, guiones o guiones bajos." value={username} onChange={(event) => setUsername(event.target.value)} required />
               <label htmlFor="password">Contraseña</label>
               <input id="password" type="password" autoComplete={authMode === 'login' ? 'current-password' : 'new-password'} minLength={authMode === 'signup' ? 6 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required />
               {error && <p className="message error-message" role="alert">{error}</p>}
