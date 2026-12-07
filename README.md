@@ -28,6 +28,15 @@ Aplicación web en español para guardar cartas escritas o archivos adjuntos. La
 
 Supabase Auth no ofrece nombres de usuario directamente. La aplicación convierte cada nombre en un identificador interno con formato `usuario@users.carwed.invalid`; no es una dirección real ni se usa para enviar correos. Los nombres deben tener entre 3 y 24 letras, números, puntos, guiones o guiones bajos. No hay recuperación automática de contraseña; una persona administradora debe restablecerla desde Supabase.
 
+## Diagnóstico de autenticación
+
+Ejecuta `npm test` para verificar el ciclo de sesión con un cliente Supabase simulado:
+
+- Un inicio de sesión correcto envía `grant_type=password`; no renueva inmediatamente una sesión recién creada.
+- Una sesión a punto de caducar intenta `grant_type=refresh_token`; ante un `429 over_request_rate_limit`, repetir `getSession()` con el mismo refresh token no produce una solicitud nueva en cada llamada.
+
+Estas pruebas aíslan el cliente y no consultan el proyecto Supabase real. En **Authentication → Sessions**, comprueba que la duración del JWT no esté configurada por debajo de 5 minutos (el valor habitual es 1 hora); el SDK inicia la renovación cuando queda poco tiempo para caducar. El límite `/auth/v1/token` de Supabase se aplica por IP; si la app y el cliente pasan las pruebas pero el navegador sigue recibiendo `429`, inspecciona el número de solicitudes en Network, el valor `expires_in` de la respuesta `grant_type=password` (sin compartir tokens) y el ajuste Auth rate limit del proyecto. Varias sesiones, usuarios o aplicaciones que comparten una IP pueden consumir ese límite.
+
 ## Publicar con GitHub Pages
 
 El workflow [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) compila y publica el sitio automáticamente cada vez que subes cambios a la rama `main`.

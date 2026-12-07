@@ -11,10 +11,15 @@ function usernameToAuthEmail(username) {
 }
 
 function getAuthErrorMessage(error) {
+  if (error?.status === 429 ||
+      error?.code === 'over_request_rate_limit' ||
+      error?.message === 'Request rate limit reached') {
+    return 'Supabase está limitando temporalmente las solicitudes de autenticación. Espera antes de volver a intentarlo.';
+  }
+
   const messages = {
     'Invalid login credentials': 'Usuario o contraseña incorrectos. Verifica los datos e inténtalo de nuevo.',
-    'over_request_rate_limit': 'Supabase está limitando temporalmente las solicitudes. Espera unos minutos antes de volver a entrar.',
-    'Too Many Requests': 'Supabase está limitando temporalmente las solicitudes. Espera unos minutos antes de volver a entrar.',
+    'Too Many Requests': 'Supabase está limitando temporalmente las solicitudes de autenticación. Espera antes de volver a intentarlo.',
     'Email not confirmed': 'La cuenta requiere confirmación. Revisa el ajuste “Confirm email” en Supabase.',
     'User already registered': 'Ese nombre de usuario ya está registrado.',
     'Signup is disabled for this project': 'El registro de cuentas está desactivado en Supabase.',
@@ -142,9 +147,7 @@ function App() {
       });
       if (signInError) {
         setError(getAuthErrorMessage(signInError));
-      } else if (data.session) {
-        setSession(data.session);
-      } else {
+      } else if (!data.session) {
         setError('Supabase no inició una sesión. Comprueba que la cuenta esté confirmada y que “Confirm email” esté desactivado.');
       }
     } catch (signInError) {
@@ -173,7 +176,6 @@ function App() {
     if (signUpError) {
       setError(getAuthErrorMessage(signUpError));
     } else if (data.session) {
-      setSession(data.session);
       setNotice('Tu cuenta está lista. Ya puedes leer las cartas.');
     } else {
       setError('Supabase todavía exige confirmar un correo. La persona administradora debe desactivar la confirmación de correo antes de crear cuentas.');
