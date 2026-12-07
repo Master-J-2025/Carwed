@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LETTERS_BUCKET, supabase } from './lib/supabase.js';
+import { extractLetterText } from './lib/extractLetterText.js';
 
-const EMPTY_FORM = { title: '', body: '', file: null };
+const EMPTY_FORM = { title: '', body: '', file: null, extractedText: '' };
 const ACCEPTED_FILES = '.pdf,.doc,.docx,.odt,.txt,.rtf,.jpg,.jpeg,.png,.webp,.gif';
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 const LOGO_PATH = `${import.meta.env.BASE_URL}logo.gif`;
@@ -51,9 +52,21 @@ function App() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [authMode, setAuthMode] = useState('login');
+  const [extractingText, setExtractingText] = useState(false);
+  const [fileMessage, setFileMessage] = useState('');
+  const [attachmentPreview, setAttachmentPreview] = useState({
+    letterId: null,
+    text: '',
+    loading: false,
+    error: '',
+  });
+  const fileReadRequest = useRef(0);
 
   const isAdmin = session?.user?.app_metadata?.role === 'admin';
   const selectedLetter = letters.find((letter) => letter.id === selectedId) ?? null;
+  const selectedIsDocx = selectedLetter?.attachment_name?.toLowerCase().endsWith('.docx') ?? false;
+  const isCurrentAttachmentPreview = attachmentPreview.letterId === selectedLetter?.id;
+  const readerBody = selectedLetter?.body || (isCurrentAttachmentPreview ? attachmentPreview.text : '');
 
   const visibleLetters = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('es');
@@ -129,6 +142,53 @@ function App() {
     };
   }, [session]);
 
+  useEffect(() => {
+    const letter = selectedLetter;
+    if (!letter || !supabase || letter.body?.trim() ||
+        !letter.attachment_path || !letter.attachment_name?.toLowerCase().endsWith('.docx')) {
+      setAttachmentPreview({
+        letterId: letter?.id ?? null,
+        text: '',
+        loading: false,
+        error: '',
+      });
+      return undefined;
+    }
+
+    let active = true;
+    setAttachmentPreview({ letterId: letter.id, text: '', loading: true, error: '' });
+    supabase.storage
+      .from(LETTERS_BUCKET)
+      .download(letter.attachment_path)
+      .then(async ({ data, error: downloadError }) => {
+        if (downloadError) throw downloadError;
+        const text = await extractLetterText({
+          name: letter.attachment_name,
+          size: data.size,
+          arrayBuffer: () => data.arrayBuffer(),
+        });
+        if (!text) throw new Error('No se encontró texto en este documento Word.');
+        return text;
+      })
+      .then((text) => {
+        if (active) setAttachmentPreview({ letterId: letter.id, text, loading: false, error: '' });
+      })
+      .catch((previewError) => {
+        if (active) {
+          setAttachmentPreview({
+            letterId: letter.id,
+            text: '',
+            loading: false,
+            error: previewError.message || 'No se pudo leer el documento Word.',
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedLetter?.id, selectedLetter?.body, selectedLetter?.attachment_path, selectedLetter?.attachment_name]);
+
   async function signIn(event) {
     event.preventDefault();
     const normalizedUsername = username.trim().toLowerCase();
@@ -196,26 +256,90 @@ function App() {
   }
 
   function startNewLetter() {
+    fileReadRequest.current += 1;
     setForm(EMPTY_FORM);
     setEditingId(null);
     setIsWriting(true);
+    setExtractingText(false);
+    setFileMessage('');
     setError('');
     setNotice('');
   }
 
   function startEditing(letter) {
-    setForm({ title: letter.title, body: letter.body, file: null });
+    fileReadRequest.current += 1;
+    setForm({ title: letter.title, body: letter.body, file: null, extractedText: '' });
     setEditingId(letter.id);
     setIsWriting(true);
+    setExtractingText(false);
+    setFileMessage('');
     setError('');
     setNotice('');
   }
 
   function cancelWriting() {
+    fileReadRequest.current += 1;
     setIsWriting(false);
     setEditingId(null);
     setForm(EMPTY_FORM);
+    setExtractingText(false);
+    setFileMessage('');
     setError('');
+  }
+
+  async function handleFileSelection(event) {
+    const file = event.target.files?.[0] ?? null;
+    const requestId = ++fileReadRequest.current;
+    event.target.value = '';
+    setError('');
+    setFileMessage('');
+    setForm((current) => {
+      const previousTextWasExtracted = current.extractedText &&
+        current.body.trim() === current.extractedText;
+      return {
+        ...current,
+        file,
+        body: previousTextWasExtracted ? '' : current.body,
+        extractedText: '',
+      };
+    });
+
+    if (!file) {
+      setExtractingText(false);
+      return;
+    }
+
+    setExtractingText(true);
+    try {
+      const extractedText = await extractLetterText(file);
+      if (requestId !== fileReadRequest.current) return;
+
+      if (extractedText === null) {
+        setFileMessage('Este formato se conserva como adjunto; el texto automático está disponible para Word .docx y .txt.');
+        return;
+      }
+
+      if (!extractedText) {
+        setFileMessage('No se encontró texto en el archivo. Puedes escribir la carta o conservar el adjunto.');
+        return;
+      }
+
+      setForm((current) => {
+        const bodyWasEmpty = !current.body.trim();
+        return {
+          ...current,
+          body: bodyWasEmpty ? extractedText : current.body,
+          extractedText,
+        };
+      });
+      setFileMessage('Texto leído del archivo. Revísalo y guárdalo para mostrarlo como carta.');
+    } catch (extractionError) {
+      if (requestId === fileReadRequest.current) {
+        setFileMessage(extractionError.message || 'No se pudo leer el texto del archivo.');
+      }
+    } finally {
+      if (requestId === fileReadRequest.current) setExtractingText(false);
+    }
   }
 
   async function saveLetter(event) {
@@ -239,7 +363,10 @@ function App() {
         uploadedPath = `${session.user.id}/${crypto.randomUUID()}-${safeName}`;
         const { error: uploadError } = await supabase.storage
           .from(LETTERS_BUCKET)
-          .upload(uploadedPath, form.file, { upsert: false });
+          .upload(uploadedPath, form.file, {
+            upsert: false,
+            ...(form.file.type ? { contentType: form.file.type } : {}),
+          });
         if (uploadError) throw uploadError;
         attachmentPath = uploadedPath;
         attachmentName = form.file.name;
@@ -489,16 +616,39 @@ function App() {
                     <span><strong>{form.file ? form.file.name : 'Adjuntar un archivo'}</strong><small>PDF, imagen o documento</small></span>
                     <span className="upload-browse">Explorar</span>
                   </label>
-                  <input id="letter-file" className="visually-hidden" type="file" accept={ACCEPTED_FILES} onChange={(event) => setForm((current) => ({ ...current, file: event.target.files?.[0] ?? null }))} />
+                  <input id="letter-file" className="visually-hidden" type="file" accept={ACCEPTED_FILES} onChange={handleFileSelection} />
                   {editingId && letters.find((letter) => letter.id === editingId)?.attachment_name && !form.file && (
                     <span className="current-file">Archivo guardado: {letters.find((letter) => letter.id === editingId).attachment_name}</span>
                   )}
-                  {form.file && <button type="button" className="remove-file" onClick={() => setForm((current) => ({ ...current, file: null }))}>Quitar archivo</button>}
+                  {extractingText && <p className="file-message" role="status">Leyendo el texto del archivo…</p>}
+                  {fileMessage && <p className="file-message" role="status">{fileMessage}</p>}
+                  {form.extractedText && form.body.trim() !== form.extractedText && (
+                    <button
+                      type="button"
+                      className="use-extracted-text"
+                      onClick={() => setForm((current) => ({ ...current, body: current.extractedText }))}
+                    >
+                      Usar el texto del archivo
+                    </button>
+                  )}
+                  {form.file && (
+                    <button
+                      type="button"
+                      className="remove-file"
+                      onClick={() => {
+                        fileReadRequest.current += 1;
+                        setExtractingText(false);
+                        setForm((current) => ({ ...current, file: null }));
+                      }}
+                    >
+                      Quitar archivo
+                    </button>
+                  )}
                 </div>
                 <div className="editor-actions">
                   <span>Solo tú puedes crear o modificar cartas.</span>
-                  <button className="primary-button" type="submit" disabled={busy || (!form.body.trim() && !form.file)}>
-                    {busy ? 'Guardando…' : 'Guardar carta'} <span aria-hidden="true">↗</span>
+                  <button className="primary-button" type="submit" disabled={busy || extractingText || (!form.body.trim() && !form.file)}>
+                    {busy ? 'Guardando…' : extractingText ? 'Leyendo archivo…' : 'Guardar carta'} <span aria-hidden="true">↗</span>
                   </button>
                 </div>
               </form>
@@ -518,15 +668,21 @@ function App() {
                 <time className="letter-date">{formatDate(selectedLetter.created_at)}</time>
                 <h2>{selectedLetter.title}</h2>
                 <div className="reader-rule"><span>✳</span></div>
-                {selectedLetter.body && <div className="letter-body">{selectedLetter.body}</div>}
-                {selectedLetter.attachment_path && (
+                {readerBody && <div className="letter-body">{readerBody}</div>}
+                {selectedIsDocx && !readerBody && isCurrentAttachmentPreview && attachmentPreview.loading && (
+                  <p className="document-preview-message" role="status">Leyendo el documento Word…</p>
+                )}
+                {selectedIsDocx && !readerBody && isCurrentAttachmentPreview && attachmentPreview.error && (
+                  <p className="document-preview-message preview-error" role="alert">{attachmentPreview.error}</p>
+                )}
+                {selectedLetter.attachment_path && (!selectedIsDocx || (!readerBody && isCurrentAttachmentPreview && !attachmentPreview.loading)) && (
                   <button className="attachment-card" onClick={() => openAttachment(selectedLetter)}>
                     <span className="file-icon">↗</span>
                     <span className="file-details"><strong>{selectedLetter.attachment_name || 'Archivo adjunto'}</strong><small>Archivo privado · toca para abrir</small></span>
                     <span className="file-open">Abrir</span>
                   </button>
                 )}
-                {!selectedLetter.body && !selectedLetter.attachment_path && <p className="empty-letter">Esta carta está vacía.</p>}
+                {!readerBody && !selectedLetter.attachment_path && <p className="empty-letter">Esta carta está vacía.</p>}
               </div>
               <div className="reader-bottom">
                 <span>FIN DE LA CARTA</span>

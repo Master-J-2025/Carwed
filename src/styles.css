@@ -177,7 +177,11 @@ button:disabled { cursor: wait; opacity: .65; }
 .upload-control small, .current-file { color: #9a9d92; font-size: 9px; }
 .upload-browse { color: var(--green); font-size: 10px; font-weight: 600; }
 .current-file { display: block; margin: 9px 0 0 44px; overflow-wrap: anywhere; }
+.file-message { margin: 10px 0 0 44px; color: #798574; font-size: 9px; line-height: 1.6; }
+.use-extracted-text { display: block; margin: 9px 0 0 44px; border: 0; padding: 0; background: none; color: var(--green); font-size: 9px; font-weight: 600; }
 .remove-file { margin: 9px 0 0 44px; border: 0; padding: 0; background: none; color: #a44f43; font-size: 9px; }
+.document-preview-message { color: #899184; font-size: 11px; }
+.preview-error { color: #a44f43; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); }
 .editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-top: 21px; }
 .editor-actions > span { color: #a0a397; font-size: 9px; }

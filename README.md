@@ -53,3 +53,5 @@ El workflow [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) com
 El workflow construye el sitio con la ruta correcta para un repositorio de proyecto de GitHub Pages. No subas el archivo `.env`; los secretos de Actions se usan durante la compilación. Los archivos de cartas permanecen en el bucket privado de Supabase.
 
 Los archivos se guardan en un bucket privado de Supabase, con un límite de 50 MB por archivo. Los enlaces de descarga expiran después de un minuto. No uses una clave `service_role` en el navegador.
+
+Los documentos Word `.docx` y los archivos `.txt` se muestran como texto dentro de la carta. En `.docx` se extrae solo texto plano, sin insertar HTML del documento, con un máximo de 10 MB para la vista previa; la carta original se conserva como adjunto. Las cartas `.docx` guardadas anteriormente también se previsualizan al abrirlas. Otros formatos permanecen como adjuntos.
