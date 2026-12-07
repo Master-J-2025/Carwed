@@ -13,6 +13,8 @@ function usernameToAuthEmail(username) {
 function getAuthErrorMessage(error) {
   const messages = {
     'Invalid login credentials': 'Usuario o contraseña incorrectos. Verifica los datos e inténtalo de nuevo.',
+    'over_request_rate_limit': 'Supabase está limitando temporalmente las solicitudes. Espera unos minutos antes de volver a entrar.',
+    'Too Many Requests': 'Supabase está limitando temporalmente las solicitudes. Espera unos minutos antes de volver a entrar.',
     'Email not confirmed': 'La cuenta requiere confirmación. Revisa el ajuste “Confirm email” en Supabase.',
     'User already registered': 'Ese nombre de usuario ya está registrado.',
     'Signup is disabled for this project': 'El registro de cuentas está desactivado en Supabase.',
@@ -65,7 +67,14 @@ function App() {
     let active = true;
     supabase.auth.getSession().then(({ data, error: sessionError }) => {
       if (!active) return;
-      if (sessionError) setError(sessionError.message);
+      if (sessionError) {
+        setError(getAuthErrorMessage(sessionError));
+        if (sessionError.message?.includes('Refresh Token') ||
+            sessionError.message?.includes('refresh_token') ||
+            sessionError.message?.includes('invalid_grant')) {
+          supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        }
+      }
       setSession(data.session);
       setAuthLoading(false);
     });
@@ -180,7 +189,7 @@ function App() {
 
   async function signOut() {
     setError('');
-    const { error: signOutError } = await supabase.auth.signOut();
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
     if (signOutError) setError(signOutError.message);
   }
 
