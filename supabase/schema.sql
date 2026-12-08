@@ -4,6 +4,7 @@ create table if not exists public.letters (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   body text not null default '',
+  analysis text not null default '',
   attachment_path text,
   attachment_name text,
   created_at timestamptz not null default now(),

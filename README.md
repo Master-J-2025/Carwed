@@ -11,6 +11,7 @@ Aplicación web en español para guardar cartas escritas o archivos adjuntos. La
 
 1. Instala las dependencias con `npm install`.
 2. En Supabase, abre **SQL Editor**, pega y ejecuta [`supabase/schema.sql`](./supabase/schema.sql).
+   Si ya tienes la tabla `letters`, ejecuta también la migración [`supabase/migrations/20261208_add_analysis_to_letters.sql`](./supabase/migrations/20261208_add_analysis_to_letters.sql) desde **SQL Editor** para agregar la sección de análisis sin borrar cartas existentes.
 3. En Supabase, abre **Authentication → Sign In / Providers → Email** y desactiva **Confirm email**. Confirma también que **Allow new users to sign up** esté activado. El sistema usa nombres de usuario sin enviar correos; por eso la confirmación debe estar desactivada.
 4. Abre la aplicación y regístrate con el nombre de usuario que usarás como administrador. Para asignarle el rol, reemplaza `miusuario` en esta consulta por tu nombre de usuario (en minúsculas) y ejecútala en **SQL Editor**:
 

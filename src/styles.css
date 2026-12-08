@@ -169,6 +169,13 @@ button:disabled { cursor: wait; opacity: .65; }
 .editor-divider { height: 1px; margin: 19px 0 23px; background: var(--line); }
 .body-input { display: block; width: 100%; min-height: 280px; resize: vertical; border: 1px solid transparent; border-radius: 4px; padding: 9px; outline: 0; color: #555b51; font: 15px/2 var(--serif); }
 .body-input::placeholder { color: #c5c6bc; }
+.analysis-editor { margin: 20px 9px 0; padding: 17px 16px; border-left: 2px solid #87977d; background: #f7f6f0; }
+.analysis-input { display: block; width: 100%; min-height: 105px; resize: vertical; border: 1px solid #e8e7df; border-radius: 4px; padding: 10px; outline: 0; background: #fffefa; color: #555b51; font: 13px/1.8 'DM Sans', sans-serif; }
+.analysis-input:focus { border-color: #9aab94; box-shadow: 0 0 0 3px rgba(88,113,91,.08); }
+.analysis-input::placeholder { color: #b1b2a8; }
+.letter-analysis { margin-top: 37px; padding: 20px 22px; border-left: 2px solid #87977d; background: #f7f6f0; }
+.letter-analysis h3 { margin: 0 0 12px; color: #7e8976; font-size: 9px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
+.letter-analysis-body { color: #656b60; font: 14px/1.9 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
 .upload-area { margin-top: 11px; padding: 12px; border: 1px dashed #dfe2d8; border-radius: 5px; background: #fdfcf8; }
 .upload-control { display: flex; align-items: center; gap: 11px; cursor: pointer; }
 .upload-icon { display: grid; place-items: center; width: 33px; height: 33px; border-radius: 4px; background: #edf0e8; color: var(--green); font-size: 17px; }

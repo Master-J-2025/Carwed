@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LETTERS_BUCKET, supabase } from './lib/supabase.js';
 import { extractLetterText } from './lib/extractLetterText.js';
+import { createLetterPayload } from './lib/letterPayload.js';
 
-const EMPTY_FORM = { title: '', body: '', file: null, extractedText: '' };
+const EMPTY_FORM = { title: '', body: '', analysis: '', file: null, extractedText: '' };
 const ACCEPTED_FILES = '.pdf,.doc,.docx,.odt,.txt,.rtf,.jpg,.jpeg,.png,.webp,.gif';
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,23}$/;
 const LOGO_PATH = `${import.meta.env.BASE_URL}logo.gif`;
@@ -72,7 +73,7 @@ function App() {
     const query = search.trim().toLocaleLowerCase('es');
     if (!query) return letters;
     return letters.filter((letter) =>
-      `${letter.title} ${letter.body}`.toLocaleLowerCase('es').includes(query),
+      `${letter.title} ${letter.body} ${letter.analysis ?? ''}`.toLocaleLowerCase('es').includes(query),
     );
   }, [letters, search]);
 
@@ -268,7 +269,13 @@ function App() {
 
   function startEditing(letter) {
     fileReadRequest.current += 1;
-    setForm({ title: letter.title, body: letter.body, file: null, extractedText: '' });
+    setForm({
+      title: letter.title,
+      body: letter.body,
+      analysis: letter.analysis ?? '',
+      file: null,
+      extractedText: '',
+    });
     setEditingId(letter.id);
     setIsWriting(true);
     setExtractingText(false);
@@ -372,13 +379,14 @@ function App() {
         attachmentName = form.file.name;
       }
 
-      const letterData = {
-        title: form.title.trim(),
-        body: form.body.trim(),
-        attachment_path: attachmentPath,
-        attachment_name: attachmentName,
-        updated_at: new Date().toISOString(),
-      };
+      const letterData = createLetterPayload({
+        title: form.title,
+        body: form.body,
+        analysis: form.analysis,
+        attachmentPath,
+        attachmentName,
+        updatedAt: new Date().toISOString(),
+      });
 
       const query = editingId
         ? supabase.from('letters').update(letterData).eq('id', editingId)
@@ -610,6 +618,16 @@ function App() {
                 <div className="editor-divider" />
                 <label className="editor-label" htmlFor="letter-body">Tu carta</label>
                 <textarea id="letter-body" className="body-input" placeholder="Escribe aquí tus palabras…" value={form.body} onChange={(event) => setForm((current) => ({ ...current, body: event.target.value }))} />
+                <div className="analysis-editor">
+                  <label className="editor-label" htmlFor="letter-analysis">Análisis de la carta</label>
+                  <textarea
+                    id="letter-analysis"
+                    className="analysis-input"
+                    placeholder="Escribe aquí tu análisis, interpretación o notas personales…"
+                    value={form.analysis}
+                    onChange={(event) => setForm((current) => ({ ...current, analysis: event.target.value }))}
+                  />
+                </div>
                 <div className="upload-area">
                   <label className="upload-control" htmlFor="letter-file">
                     <span className="upload-icon">↑</span>
@@ -669,6 +687,12 @@ function App() {
                 <h2>{selectedLetter.title}</h2>
                 <div className="reader-rule"><span>✳</span></div>
                 {readerBody && <div className="letter-body">{readerBody}</div>}
+                {selectedLetter.analysis?.trim() && (
+                  <section className="letter-analysis" aria-labelledby="letter-analysis-heading">
+                    <h3 id="letter-analysis-heading">Análisis</h3>
+                    <div className="letter-analysis-body">{selectedLetter.analysis}</div>
+                  </section>
+                )}
                 {selectedIsDocx && !readerBody && isCurrentAttachmentPreview && attachmentPreview.loading && (
                   <p className="document-preview-message" role="status">Leyendo el documento Word…</p>
                 )}
