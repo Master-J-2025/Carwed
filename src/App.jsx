@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LETTERS_BUCKET, supabase } from './lib/supabase.js';
 import { extractLetterText } from './lib/extractLetterText.js';
+import { loadLetters } from './lib/loadLetters.js';
 import { createLetterPayload } from './lib/letterPayload.js';
 
 const EMPTY_FORM = { title: '', body: '', analysis: '', file: null, extractedText: '' };
@@ -119,10 +120,7 @@ function App() {
 
     let active = true;
     setLettersLoading(true);
-    supabase
-      .from('letters')
-      .select('*')
-      .order('created_at', { ascending: false })
+    loadLetters(supabase)
       .then(({ data, error: fetchError }) => {
         if (!active) return;
         if (fetchError) {
@@ -135,6 +133,11 @@ function App() {
               : data[0]?.id ?? null
           ));
         }
+        setLettersLoading(false);
+      })
+      .catch((fetchError) => {
+        if (!active) return;
+        setError(fetchError.message || 'No se pudieron cargar las cartas.');
         setLettersLoading(false);
       });
 
